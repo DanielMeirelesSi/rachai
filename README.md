@@ -56,12 +56,16 @@ npm test
 
 ## Deploy
 
+Cada push na `main` roda os testes e publica o app pelo GitHub Actions. Para isso, o repositório precisa do secret `CLOUDFLARE_API_TOKEN`, com permissão de edição em Workers Scripts e D1 e de leitura em Account Settings.
+
+O primeiro deploy cria o banco na conta da Cloudflare e aplica as migrations. O endereço do app aparece no log do deploy.
+
+Também dá para publicar do próprio computador:
+
 ```bash
 npx wrangler login
 npm run deploy
 ```
-
-O primeiro deploy cria o banco na sua conta da Cloudflare e aplica as migrations. No final, o Wrangler mostra o endereço do app.
 
 ## Estrutura
 
