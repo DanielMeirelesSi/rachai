@@ -138,3 +138,39 @@ describe('itens', () => {
     expect((await call('DELETE', `${path}/members/${ids[1]}`, tokens[0])).status).toBe(409);
   });
 });
+
+describe('pagamentos', () => {
+  async function roomWithDebt() {
+    const room = await createRoom('Bia', 'Rafa');
+    const [leo, bia] = room.ids;
+    await call('POST', `${room.path}/expenses`, room.tokens[0], item(leo, 9000, room.ids));
+    return { ...room, payment: { from: bia, to: leo, cents: 3000 } };
+  }
+
+  it('marca como pago e desfaz', async () => {
+    const { path, tokens, payment } = await roomWithDebt();
+    const paid = await call('POST', `${path}/payments`, tokens[1], payment);
+    expect(paid.data.payments).toMatchObject([payment]);
+    const undone = await call('DELETE', `${path}/payments/${paid.data.payments[0].id}`, tokens[0]);
+    expect(undone.data.payments).toEqual([]);
+  });
+
+  it('registra uma vez só com toques simultâneos', async () => {
+    const { path, tokens, payment } = await roomWithDebt();
+    const results = await Promise.all(
+      [1, 2, 3].map(() => call('POST', `${path}/payments`, tokens[1], payment)),
+    );
+    expect(results.map((result) => result.status).sort()).toEqual([201, 409, 409]);
+    expect((await call('GET', path, tokens[0])).data.payments).toHaveLength(1);
+  });
+
+  it('recusa valor desatualizado e gente de fora do acerto', async () => {
+    const { path, tokens, payment } = await roomWithDebt();
+    expect((await call('POST', `${path}/payments`, tokens[1], { ...payment, cents: 2000 })).status).toBe(409);
+    expect((await call('POST', `${path}/payments`, tokens[2], payment)).status).toBe(400);
+
+    const paid = await call('POST', `${path}/payments`, tokens[1], payment);
+    await call('DELETE', `${path}/payments/${paid.data.payments[0].id}`, tokens[2]);
+    expect((await call('GET', path, tokens[0])).data.payments).toHaveLength(1);
+  });
+});
