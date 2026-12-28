@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
+import { expenses } from './expenses';
 import type { AppEnv } from './http';
 import { servePage } from './pages';
 import { rooms } from './rooms';
@@ -14,6 +15,7 @@ app.use('/api/*', async (c, next) => {
 });
 
 app.route('/api/rooms', rooms);
+app.route('/api/rooms', expenses);
 
 app.all('/api/*', (c) => c.json({ error: 'Rota não encontrada.' }, 404));
 app.get('/', servePage);

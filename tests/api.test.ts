@@ -81,3 +81,60 @@ describe('salas', () => {
     expect((await call('GET', path, tokens[1])).status).toBe(401);
   });
 });
+
+const item = (paidBy: number, cents: number, ids: number[]) => ({
+  title: 'Picanha',
+  cents,
+  paidBy,
+  custom: false,
+  shares: ids.map((memberId) => ({ memberId, cents: 0 })),
+});
+
+describe('itens', () => {
+  it('lança, edita e exclui', async () => {
+    const { path, tokens, ids } = await createRoom('Bia', 'Rafa');
+    const created = await call('POST', `${path}/expenses`, tokens[1], item(ids[1], 10000, ids));
+    expect(created.status).toBe(201);
+    const [expense] = created.data.expenses;
+    expect(expense.shares.map((share) => share.cents)).toEqual([3334, 3333, 3333]);
+
+    const edited = await call('PUT', `${path}/expenses/${expense.id}`, tokens[0], {
+      ...item(ids[0], 5000, []),
+      custom: true,
+      shares: [
+        { memberId: ids[1], cents: 4000 },
+        { memberId: ids[2], cents: 1000 },
+      ],
+    });
+    expect(edited.data.expenses[0]).toMatchObject({ cents: 5000, paidBy: ids[0], custom: true });
+    expect(edited.data.expenses[0].shares).toHaveLength(2);
+
+    const removed = await call('DELETE', `${path}/expenses/${expense.id}`, tokens[0]);
+    expect(removed.data.expenses).toEqual([]);
+  });
+
+  it('recusa soma errada e gente de outra sala', async () => {
+    const { path, tokens, ids } = await createRoom('Bia');
+    const other = await createRoom();
+    const wrongSum = { ...item(ids[0], 5000, []), custom: true, shares: [{ memberId: ids[1], cents: 4999 }] };
+    expect((await call('POST', `${path}/expenses`, tokens[0], wrongSum)).status).toBe(400);
+    const stranger = item(ids[0], 5000, [other.ids[0]]);
+    expect((await call('POST', `${path}/expenses`, tokens[0], stranger)).status).toBe(409);
+  });
+
+  it('não mexe em item de outra sala', async () => {
+    const room = await createRoom();
+    const other = await createRoom();
+    const { data } = await call('POST', `${room.path}/expenses`, room.tokens[0], item(room.ids[0], 100, room.ids));
+    const target = `${other.path}/expenses/${data.expenses[0].id}`;
+    expect((await call('PUT', target, other.tokens[0], item(other.ids[0], 1, other.ids))).status).toBe(404);
+    await call('DELETE', target, other.tokens[0]);
+    expect((await call('GET', room.path, room.tokens[0])).data.expenses).toHaveLength(1);
+  });
+
+  it('não remove quem já tem item', async () => {
+    const { path, tokens, ids } = await createRoom('Bia');
+    await call('POST', `${path}/expenses`, tokens[0], item(ids[0], 1000, ids));
+    expect((await call('DELETE', `${path}/members/${ids[1]}`, tokens[0])).status).toBe(409);
+  });
+});
