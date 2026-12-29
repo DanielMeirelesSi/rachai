@@ -44,6 +44,32 @@ jobs:
           cache: npm
       - name: Publicar na Cloudflare
         if: env.CLOUDFLARE_API_TOKEN != ''
+        id: deploy
+        shell: bash
         run: |
           npm ci
-          npm run deploy
+          if ! npm run deploy 2>&1 | tee deploy.log; then
+            message=$(sed 's/\x1b\[[0-9;]*m//g' deploy.log | grep -iE -A3 'error' | head -12 | tr '\n' ' ')
+            echo "::error::Deploy falhou: $message"
+            exit 1
+          fi
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "::notice::App publicado em $url"
+      - name: Conferir o app no ar
+        if: steps.deploy.outputs.url != ''
+        shell: bash
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          for attempt in {1..18}; do
+            page=$(curl -s "$URL" || true)
+            api=$(curl -s "$URL/api/rooms/teste/preview" || true)
+            if [[ "$page" == *'id="root"'* && "$api" == *'Sala não encontrada'* ]]; then
+              echo "::notice::Site e banco respondendo."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::O app foi publicado, mas não respondeu como esperado: ${api:0:200}"
+          exit 1
